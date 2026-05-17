@@ -26,7 +26,7 @@ jobs:
           dotnet publish WindowResizer.csproj \
             -c Release \
             -r win-x64 \
-            --self-contained true \
+            --self-contained \
             /p:PublishSingleFile=true \
             /p:PublishTrimmed=false \
             -o ./publish
