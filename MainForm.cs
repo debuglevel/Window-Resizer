@@ -1,9 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace WindowResizer;
 
@@ -42,6 +45,9 @@ public class MainForm : Form
     [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
     private static extern IntPtr GetModuleHandle(string? name);
 
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
 
@@ -76,10 +82,16 @@ public class MainForm : Form
     private IntPtr _target = IntPtr.Zero;
     private bool   _active;
 
+    private int _backgroundColorIndex;
+    private readonly Color[] _backgroundColorCycles = [Color.Black, Color.FromArgb(255, 105, 180), Color.White];
+
+    Color _currentBackground = Color.Black;
+    
     private ComboBox                      _cmbWindows = null!;
     private Label                         _windowSizeLabel    = null!;
     private Label                         _windowsPositionLabel     = null!;
     private Button                        _hotkeyButton  = null!;
+    private Button                        _backgroundColorButton  = null!;
     private NumericUpDown                 _nudStep    = null!;
     private Timer    _timer      = null!;
 
@@ -195,8 +207,15 @@ public class MainForm : Form
         _hotkeyButton      = UiUtils.BuildButton(" ▶ Hotkeys aktivieren", 18, top, 384, 44);
         _hotkeyButton.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
         UiUtils.ApplyGreenStyle(_hotkeyButton);
-        _hotkeyButton.Click += OnToggle;
+        _hotkeyButton.Click += ToggleHotkeys;
         Controls.Add(_hotkeyButton);
+        top += 54;
+        
+        _backgroundColorButton      = UiUtils.BuildButton(" 🎨 Hintergrund einfärben", 18, top, 384, 44);
+        _backgroundColorButton.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        UiUtils.ApplyGreenStyle(_backgroundColorButton);
+        _backgroundColorButton.Click += CycleWindowsBackground;
+        Controls.Add(_backgroundColorButton);
         top += 54;
     }
 
@@ -367,8 +386,46 @@ public class MainForm : Form
             _windowsPositionLabel.Text  = $"Position:  X = {rect.Left},   Y = {rect.Top}";
         }
     }
+    
+    private void CycleWindowsBackground(object? s, EventArgs e)
+    {
+        if (_currentBackground == Color.Red)
+        {
+            _currentBackground = Color.Black;
+        }
+        else if (_currentBackground == Color.Black)
+        {
+            _currentBackground = Color.Red;
+        }
+        else
+        {
+            _currentBackground = Color.Black;
+        }
+        
+        // Create a small black bitmap and save it as a temp file
+        string path = Path.Combine(Path.GetTempPath(), "black_wallpaper.bmp");
 
-    private void OnToggle(object? s, EventArgs e)
+        using (var bmp = new Bitmap(1, 1))
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(_currentBackground);
+            bmp.Save(path, ImageFormat.Bmp);
+        }
+        
+        const int SPI_SETDESKWALLPAPER = 20;
+        const int SPIF_UPDATEINIFILE   = 0x01;
+        const int SPIF_SENDCHANGE      = 0x02;
+        
+        // Set wallpaper to the black image
+        SystemParametersInfo(
+            SPI_SETDESKWALLPAPER,
+            0,
+            path,
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE
+        );
+    }
+    
+    private void ToggleHotkeys(object? s, EventArgs e)
     {
         if (_active)
         {
